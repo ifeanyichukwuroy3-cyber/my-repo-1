@@ -27,6 +27,29 @@
       <div class="hero-orbit orbit-a"></div><div class="hero-orbit orbit-b"></div>
       <div class="hero-art"><div class="art-glow"></div><div class="art-card art-back"><div class="tiny-tag">SCENE 02</div><div class="art-mountain"></div></div><div class="art-card art-front"><div class="tiny-tag">NOVA MOTION</div><div class="art-sun"></div><div class="art-land"></div><div class="art-caption">A world beyond<br>the ordinary.</div><div class="play">▶</div></div><div class="floating-chip chip-top">✦ AI powered</div><div class="floating-chip chip-bottom"><span class="pulse"></span> Imagination loading</div></div>
     </section>
+    <section class="auth-section section-wrap" id="account">
+      <div class="auth-card panel">
+        <div class="eyebrow">YOUR NOVA ACCOUNT</div>
+        <h2>Sign in to create.</h2>
+        <p class="auth-copy">Create an account or sign in to access the Nova AI studio.</p>
+        <div id="authSignedOut">
+          <form id="authForm">
+            <input id="authAction" type="hidden" value="signup">
+            <label class="field-label" for="authEmail">Email address</label>
+            <input id="authEmail" class="auth-input" type="email" autocomplete="email" placeholder="you@example.com" required>
+            <label class="field-label" for="authPassword">Password</label>
+            <input id="authPassword" class="auth-input" type="password" autocomplete="current-password" minlength="8" placeholder="At least 8 characters" required>
+            <button id="authSubmit" class="generate-button" type="submit">Create account</button>
+          </form>
+          <button id="authMode" class="subtle-button auth-mode" type="button">Already have an account? Sign in</button>
+        </div>
+        <div id="authSignedIn" class="hidden">
+          <p class="signed-in-copy">Signed in as <strong id="signedInEmail"></strong></p>
+          <button id="signOut" class="subtle-button" type="button">Sign out</button>
+        </div>
+        <div id="authNotice" class="notice hidden" role="status"></div>
+      </div>
+    </section>
     <section class="workspace section-wrap" id="create">
       <div class="section-heading"><div><div class="eyebrow">THE CREATIVE SPACE</div><h2>What will you create?</h2></div><span class="step-label">01 <b>/</b> 03</span></div>
       <div class="studio-grid">
