@@ -4,6 +4,8 @@ const path = require("node:path");
 
 const PORT = Number(process.env.PORT || 3000);
 const PUBLIC = path.join(__dirname, "public");
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/$/, "");
+const SUPABASE_PUBLISHABLE_KEY = process.env.SUPABASE_PUBLISHABLE_KEY || "";
 const MIME = {
   ".html": "text/html; charset=utf-8",
   ".css": "text/css; charset=utf-8",
@@ -31,6 +33,21 @@ function readBody(req) {
     req.on("error", reject);
   });
 }
+async function verifyUser(req) {
+  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
+    throw new Error("Nova AI sign-in is not configured on the server yet.");
+  }
+  const authorization = req.headers.authorization || "";
+  if (!authorization.startsWith("Bearer ")) throw new Error("Please sign in to Nova AI first.");
+  const response = await fetch(SUPABASE_URL + "/auth/v1/user", {
+    headers: {
+      apikey: SUPABASE_PUBLISHABLE_KEY,
+      Authorization: authorization
+    }
+  });
+  if (!response.ok) throw new Error("Your session is invalid or expired. Please sign in again.");
+  return response.json();
+}
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || "localhost"}`);
@@ -39,6 +56,7 @@ const server = http.createServer(async (req, res) => {
     return send(res, 200, {
       provider: process.env.VIDEO_PROVIDER || "demo",
       configured: Boolean(process.env.VIDEO_API_KEY && process.env.VIDEO_API_URL),
+      authConfigured: Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY),
       mode: (process.env.VIDEO_PROVIDER || "demo") === "demo" ? "demo" : "provider"
     });
   }
@@ -52,8 +70,14 @@ const server = http.createServer(async (req, res) => {
     if (prompt.length < 8) return send(res, 400, { error: "Please write a more detailed prompt (at least 8 characters)." });
     if (prompt.length > 1500) return send(res, 400, { error: "Prompt must be 1,500 characters or fewer." });
 
-    // Provider integration deliberately fails closed until a provider-specific adapter is added.
-    // Do not forward arbitrary user-supplied URLs or expose API keys to the browser.
+    try {
+      await verifyUser(req);
+    } catch (err) {
+      return send(res, 401, { error: err.message });
+    }
+
+    // Demo requests do not consume daily credits. Credits are reserved only
+    // when a real video provider is integrated and can confirm a successful render.
     if ((process.env.VIDEO_PROVIDER || "demo") !== "demo") {
       if (!process.env.VIDEO_API_KEY || !process.env.VIDEO_API_URL) {
         return send(res, 503, { error: "Video provider credentials are not configured on the server yet." });
@@ -65,7 +89,7 @@ const server = http.createServer(async (req, res) => {
 
     return send(res, 200, {
       mode: "demo",
-      message: "Demo request received. Connect a video provider to render a real video.",
+      message: "Demo request received. Connect a video provider to render a real video. Demo requests do not use your daily credit.",
       job: {
         id: "demo-" + Date.now(),
         prompt,
@@ -79,7 +103,9 @@ const server = http.createServer(async (req, res) => {
     return send(res, 405, { error: "Method not allowed" });
   }
 
-  const requested = url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname);
+  let requested;
+  try { requested = url.pathname === "/" ? "/index.html" : decodeURIComponent(url.pathname); }
+  catch { return send(res, 400, { error: "Invalid path" }); }
   const filePath = path.resolve(PUBLIC, "." + requested);
   if (!filePath.startsWith(PUBLIC + path.sep)) return send(res, 403, { error: "Forbidden" });
 
