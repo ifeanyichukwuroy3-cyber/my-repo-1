@@ -84,13 +84,13 @@
             <div><label class="field-label" for="style">Visual style</label><select id="style"><option>Cinematic</option><option>Anime</option><option>3D animation</option><option>Documentary</option><option>Dreamlike</option></select></div>
           </div>
           <button id="generate" class="generate-button"><span>✦</span> Generate video <b>→</b></button>
-          <p class="fine-print">Demo mode is active. Real video generation requires a connected provider and may use credits.</p>
+          <p class="fine-print">Real video generation is available to the owner when a provider is connected. Provider usage may consume paid credits.</p>
           <div id="notice" class="notice hidden" role="status"></div>
         </div>
         <aside class="preview-column">
           <div class="preview panel">
             <div class="preview-head"><span>PREVIEW CANVAS</span><span class="live-dot">● READY</span></div>
-            <div class="preview-screen" id="previewScreen"><div class="preview-visual"><div class="preview-moon"></div><div class="preview-hill h1"></div><div class="preview-hill h2"></div><div class="preview-stars">✦　·　✧　　 ·</div></div><div class="preview-overlay"><span class="preview-play">▶</span><span>Your preview will appear here</span></div></div>
+            <div class="preview-screen" id="previewScreen"><video id="generatedVideo" class="hidden" controls playsinline style="width:100%;height:100%;object-fit:contain"></video><div class="preview-visual" id="previewVisual"><div class="preview-moon"></div><div class="preview-hill h1"></div><div class="preview-hill h2"></div><div class="preview-stars">✦　·　✧　　 ·</div></div><div class="preview-overlay" id="previewOverlay"><span class="preview-play">▶</span><span>Your preview will appear here</span></div></div>
             <div class="preview-meta"><span id="previewRatio">16:9 · Landscape</span><span id="previewDuration">5 seconds</span></div>
             <a id="downloadVideo" class="download-button hidden" href="#" download="nova-ai-video.mp4">↓ Download video to PC</a>
           </div>
