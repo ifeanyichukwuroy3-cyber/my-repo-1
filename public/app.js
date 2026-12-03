@@ -33,7 +33,7 @@ function setOwnerActive() {
   $("ownerSignedIn").classList.remove("hidden");
   $("account").classList.add("hidden");
   $("generate").disabled = false;
-  $("modeLabel").textContent = "Admin · Demo mode";
+  $("modeLabel").textContent = "Admin · Video studio";
 }
 function setOwnerInactive() {
   isOwner = false;
@@ -61,10 +61,7 @@ function setSignedOut() {
 async function supabaseAuth(path, body) {
   const response = await fetch(SUPABASE_URL + "/auth/v1/" + path, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      apikey: SUPABASE_PUBLISHABLE_KEY
-    },
+    headers: { "Content-Type": "application/json", apikey: SUPABASE_PUBLISHABLE_KEY },
     body: JSON.stringify(body)
   });
   const data = await response.json().catch(() => ({}));
@@ -183,8 +180,14 @@ document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", (
 $("imageFile").addEventListener("change", e => {
   selectedFile = e.target.files[0] || null;
   $("fileName").textContent = selectedFile ? selectedFile.name : "";
-  if (selectedFile && selectedFile.size > 10 * 1024 * 1024) {
-    showNotice("That image is larger than 10 MB. Please choose a smaller file.", true);
+  if (selectedFile && selectedFile.size > 3.5 * 1024 * 1024) {
+    showNotice("Please choose an image smaller than 3.5 MB.", true);
+    selectedFile = null;
+    e.target.value = "";
+    $("fileName").textContent = "";
+  }
+  if (selectedFile && !["image/png", "image/jpeg", "image/webp"].includes(selectedFile.type)) {
+    showNotice("Please choose a PNG, JPG, or WEBP image.", true);
     selectedFile = null;
     e.target.value = "";
     $("fileName").textContent = "";
@@ -215,7 +218,7 @@ function renderHistory() {
     el.innerHTML = '<div class="empty-history"><span>✧</span><p>Your creations will show up here.</p></div>';
     return;
   }
-  el.innerHTML = list.map(item => `<article class="history-item"><strong title="${escapeHtml(item.prompt)}">${escapeHtml(item.prompt)}</strong><small>${escapeHtml(item.date)} · ${escapeHtml(item.ratio)} · ${escapeHtml(item.duration)}s</small><span class="demo-tag">DEMO REQUEST</span></article>`).join("");
+  el.innerHTML = list.map(item => `<article class="history-item"><strong title="${escapeHtml(item.prompt)}">${escapeHtml(item.prompt)}</strong><small>${escapeHtml(item.date)} · ${escapeHtml(item.ratio)} · ${escapeHtml(item.duration)}s</small><span class="demo-tag">${item.real ? "VIDEO CREATED" : "DEMO REQUEST"}</span></article>`).join("");
 }
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -224,44 +227,84 @@ $("clearHistory").addEventListener("click", () => {
   localStorage.removeItem("novaHistory");
   renderHistory();
 });
+function fileAsDataUri(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Could not read the selected image."));
+    reader.readAsDataURL(file);
+  });
+}
+function wait(ms) { return new Promise(resolve => setTimeout(resolve, ms)); }
+async function waitForVideo(taskId) {
+  for (let attempt = 0; attempt < 48; attempt += 1) {
+    await wait(5000);
+    const response = await fetch("/api/tasks/" + encodeURIComponent(taskId));
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "Could not check video progress.");
+    if (result.status === "succeeded" && result.videoUrl) return result.videoUrl;
+    if (result.status === "failed") throw new Error(result.error || "Video generation failed.");
+  }
+  throw new Error("This video is taking longer than expected. Your task may still be processing; try again later.");
+}
+function showGeneratedVideo(videoUrl) {
+  const video = $("generatedVideo");
+  video.src = videoUrl;
+  video.classList.remove("hidden");
+  $("previewVisual").classList.add("hidden");
+  $("previewOverlay").classList.add("hidden");
+  const downloadLink = $("downloadVideo");
+  downloadLink.href = videoUrl;
+  downloadLink.classList.remove("hidden");
+}
 $("generate").addEventListener("click", async () => {
   hideNotice();
   if (!isOwner && (!accessToken || !currentUser)) return showNotice("Unlock Admin access or sign in first.", true);
+  if (!isOwner) return showNotice("Real provider generation is temporarily limited to the owner until daily credit protection is finished.", true);
   const prompt = promptBox.value.trim();
   if (prompt.length < 8) return showNotice("Add a little more detail to your prompt before generating.", true);
   if (mode === "image" && !selectedFile) return showNotice("Choose an image to use as your starting frame.", true);
-  if (mode === "image") return showNotice("Image-to-video is designed in the interface, but the server adapter needs to be extended to upload images to your chosen provider.", true);
 
   const button = $("generate");
   button.disabled = true;
   button.innerHTML = '<span>✦</span> Sending request…';
   try {
+    const body = {
+      prompt,
+      ratio: $("ratio").value,
+      duration: $("duration").value,
+      style: $("style").value
+    };
+    if (mode === "image") body.imageData = await fileAsDataUri(selectedFile);
     const headers = {"Content-Type": "application/json"};
     if (accessToken && currentUser) headers.Authorization = "Bearer " + accessToken;
-    const response = await fetch("/api/generate", {
-      method: "POST",
-      headers,
-      body: JSON.stringify({prompt, ratio: $("ratio").value, duration: $("duration").value, style: $("style").value})
-    });
+    const response = await fetch("/api/generate", { method: "POST", headers, body: JSON.stringify(body) });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Something went wrong.");
-    const downloadLink = $("downloadVideo");
-    downloadLink.classList.add("hidden");
-    if (result.videoUrl) {
-      const videoUrl = new URL(result.videoUrl, window.location.origin);
-      if (videoUrl.origin === window.location.origin || videoUrl.protocol === "https:") {
-        downloadLink.href = videoUrl.href;
-        downloadLink.classList.remove("hidden");
-      }
+
+    if (result.mode === "provider" && result.job && result.job.id) {
+      button.innerHTML = '<span>✦</span> Generating video…';
+      showNotice("Your video is generating. Please keep this page open; this can take a few minutes.");
+      const videoUrl = await waitForVideo(result.job.id);
+      showGeneratedVideo(videoUrl);
+      const history = getHistory();
+      history.unshift({
+        prompt, ratio: body.ratio, duration: body.duration,
+        date: new Date().toLocaleString(), id: result.job.id, real: true
+      });
+      localStorage.setItem("novaHistory", JSON.stringify(history.slice(0, 12)));
+      renderHistory();
+      showNotice("Your video is ready. You can play it or download it to your PC.");
+    } else {
+      const history = getHistory();
+      history.unshift({
+        prompt, ratio: body.ratio, duration: body.duration,
+        date: new Date().toLocaleString(), id: result.job && result.job.id, real: false
+      });
+      localStorage.setItem("novaHistory", JSON.stringify(history.slice(0, 12)));
+      renderHistory();
+      showNotice(result.message || "Your request was received.");
     }
-    const history = getHistory();
-    history.unshift({
-      prompt, ratio: $("ratio").value, duration: $("duration").value,
-      date: new Date().toLocaleString(), id: result.job.id
-    });
-    localStorage.setItem("novaHistory", JSON.stringify(history.slice(0, 12)));
-    renderHistory();
-    showNotice(result.message || "Your request was received.");
   } catch (err) {
     showNotice(err.message || "Could not reach the server. Is it running?", true);
   } finally {
@@ -273,8 +316,10 @@ async function loadStatus() {
   try {
     const r = await fetch("/api/status");
     const data = await r.json();
-    $("modeLabel").textContent = data.isOwner ? "Admin · Demo mode" : data.authConfigured ? (data.mode === "demo" ? "Demo mode · Sign-in enabled" : "Provider mode") : "Setup required";
+    $("modeLabel").textContent = data.isOwner ? (data.mode === "provider" ? "Admin · Video provider ready" : "Admin · Demo mode") :
+      data.authConfigured ? (data.mode === "demo" ? "Demo mode · Sign-in enabled" : "Provider mode") : "Setup required";
     if (!data.ownerConfigured) ownerMessage("Admin setup is waiting for two private Render environment variables.", true);
+    if (data.provider === "runway" && !data.configured) ownerMessage("Runway is selected but its private API key has not been configured.", true);
   } catch { $("modeLabel").textContent = "Offline"; }
 }
 renderHistory();
