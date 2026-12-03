@@ -6,6 +6,7 @@ let mode = "text";
 let selectedFile = null;
 let accessToken = localStorage.getItem("novaAccessToken") || "";
 let currentUser = null;
+let isOwner = false;
 
 function showNotice(message, error = false) {
   const box = $("notice");
@@ -19,6 +20,26 @@ function authMessage(message, error = false) {
   box.textContent = message;
   box.classList.remove("hidden", "error");
   if (error) box.classList.add("error");
+}
+function ownerMessage(message, error = false) {
+  const box = $("ownerNotice");
+  box.textContent = message;
+  box.classList.remove("hidden", "error");
+  if (error) box.classList.add("error");
+}
+function setOwnerActive() {
+  isOwner = true;
+  $("ownerSignedOut").classList.add("hidden");
+  $("ownerSignedIn").classList.remove("hidden");
+  $("account").classList.add("hidden");
+  $("generate").disabled = false;
+  $("modeLabel").textContent = "Admin · Demo mode";
+}
+function setOwnerInactive() {
+  isOwner = false;
+  $("ownerSignedOut").classList.remove("hidden");
+  $("ownerSignedIn").classList.add("hidden");
+  $("account").classList.remove("hidden");
 }
 function setSignedIn(user, token) {
   currentUser = user;
@@ -35,7 +56,7 @@ function setSignedOut() {
   localStorage.removeItem("novaAccessToken");
   $("authSignedIn").classList.add("hidden");
   $("authSignedOut").classList.remove("hidden");
-  $("generate").disabled = true;
+  $("generate").disabled = !isOwner;
 }
 async function supabaseAuth(path, body) {
   const response = await fetch(SUPABASE_URL + "/auth/v1/" + path, {
@@ -63,6 +84,48 @@ async function restoreSession() {
     authMessage("Please sign in to continue.");
   }
 }
+async function restoreOwnerSession() {
+  try {
+    const response = await fetch("/api/status");
+    const data = await response.json();
+    if (data.isOwner) {
+      setOwnerActive();
+      return true;
+    }
+  } catch {}
+  setOwnerInactive();
+  await restoreSession();
+  return false;
+}
+$("ownerForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = $("ownerSubmit");
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/admin/claim", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({passcode: $("ownerPasscode").value})
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(result.error || "Could not unlock Admin access.");
+    $("ownerPasscode").value = "";
+    setOwnerActive();
+    ownerMessage("Owner access is active on this browser for up to 30 days.");
+  } catch (err) {
+    ownerMessage(err.message, true);
+  } finally {
+    button.disabled = false;
+  }
+});
+$("ownerSignOut").addEventListener("click", async () => {
+  try { await fetch("/api/admin/logout", {method: "POST"}); }
+  finally {
+    setOwnerInactive();
+    setSignedOut();
+    ownerMessage("Admin session ended.");
+  }
+});
 $("authForm").addEventListener("submit", async event => {
   event.preventDefault();
   const email = $("authEmail").value.trim();
@@ -163,7 +226,7 @@ $("clearHistory").addEventListener("click", () => {
 });
 $("generate").addEventListener("click", async () => {
   hideNotice();
-  if (!accessToken || !currentUser) return showNotice("Please create an account or sign in first.", true);
+  if (!isOwner && (!accessToken || !currentUser)) return showNotice("Unlock Admin access or sign in first.", true);
   const prompt = promptBox.value.trim();
   if (prompt.length < 8) return showNotice("Add a little more detail to your prompt before generating.", true);
   if (mode === "image" && !selectedFile) return showNotice("Choose an image to use as your starting frame.", true);
@@ -173,9 +236,11 @@ $("generate").addEventListener("click", async () => {
   button.disabled = true;
   button.innerHTML = '<span>✦</span> Sending request…';
   try {
+    const headers = {"Content-Type": "application/json"};
+    if (accessToken && currentUser) headers.Authorization = "Bearer " + accessToken;
     const response = await fetch("/api/generate", {
       method: "POST",
-      headers: {"Content-Type": "application/json", Authorization: "Bearer " + accessToken},
+      headers,
       body: JSON.stringify({prompt, ratio: $("ratio").value, duration: $("duration").value, style: $("style").value})
     });
     const result = await response.json();
@@ -208,9 +273,10 @@ async function loadStatus() {
   try {
     const r = await fetch("/api/status");
     const data = await r.json();
-    $("modeLabel").textContent = data.authConfigured ? (data.mode === "demo" ? "Demo mode · Sign-in enabled" : "Provider mode") : "Setup required";
+    $("modeLabel").textContent = data.isOwner ? "Admin · Demo mode" : data.authConfigured ? (data.mode === "demo" ? "Demo mode · Sign-in enabled" : "Provider mode") : "Setup required";
+    if (!data.ownerConfigured) ownerMessage("Admin setup is waiting for two private Render environment variables.", true);
   } catch { $("modeLabel").textContent = "Offline"; }
 }
 renderHistory();
-restoreSession();
+restoreOwnerSession();
 loadStatus();
