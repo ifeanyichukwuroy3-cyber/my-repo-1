@@ -27,6 +27,25 @@
       <div class="hero-orbit orbit-a"></div><div class="hero-orbit orbit-b"></div>
       <div class="hero-art"><div class="art-glow"></div><div class="art-card art-back"><div class="tiny-tag">SCENE 02</div><div class="art-mountain"></div></div><div class="art-card art-front"><div class="tiny-tag">NOVA MOTION</div><div class="art-sun"></div><div class="art-land"></div><div class="art-caption">A world beyond<br>the ordinary.</div><div class="play">▶</div></div><div class="floating-chip chip-top">✦ AI powered</div><div class="floating-chip chip-bottom"><span class="pulse"></span> Imagination loading</div></div>
     </section>
+    <section class="auth-section section-wrap" id="ownerSection">
+      <div class="auth-card panel">
+        <div class="eyebrow">NOVA AI OWNER</div>
+        <h2>Admin access.</h2>
+        <p class="auth-copy">Use your private owner passcode to open the Admin session on this browser.</p>
+        <div id="ownerSignedOut">
+          <form id="ownerForm">
+            <label class="field-label" for="ownerPasscode">Owner passcode</label>
+            <input id="ownerPasscode" class="auth-input" type="password" autocomplete="current-password" placeholder="Enter your private passcode" required>
+            <button id="ownerSubmit" class="generate-button" type="submit">Unlock Admin access</button>
+          </form>
+        </div>
+        <div id="ownerSignedIn" class="hidden">
+          <p class="signed-in-copy"><strong>Owner access is active.</strong> This browser will stay signed in for up to 30 days.</p>
+          <button id="ownerSignOut" class="subtle-button" type="button">End Admin session</button>
+        </div>
+        <div id="ownerNotice" class="notice hidden" role="status"></div>
+      </div>
+    </section>
     <section class="auth-section section-wrap" id="account">
       <div class="auth-card panel">
         <div class="eyebrow">YOUR NOVA ACCOUNT</div>
